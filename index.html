@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Academy</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#11151d;color:#fff;font-family:Arial,sans-serif}
+header{padding:22px;background:#1c2431;text-align:center}
+h1{margin:0;color:#e8c879}
+p{color:#c3cad5}
+main{padding:16px;max-width:900px;margin:auto}
+.panel{background:#202a38;padding:16px;border-radius:14px;margin:14px 0}
+button{background:#d7ad58;color:#171717;border:0;border-radius:9px;padding:13px 18px;font-weight:bold;margin:5px}
+button:disabled{opacity:.5}
+#target{font-size:30px;color:#f5d17d;font-weight:bold}
+#status{color:#b9d8bd}
+.keyboard{height:190px;overflow-x:auto;overflow-y:hidden;position:relative;background:#333;border-radius:8px}
+.keys{height:180px;position:relative;display:flex;width:max-content}
+.white{height:180px;width:30px;background:#fff;border:1px solid #222;border-radius:0 0 5px 5px;flex-shrink:0;position:relative}
+.white.active{background:#f4d06f}
+.black{position:absolute;top:0;width:19px;height:112px;background:#111;border:1px solid #555;border-radius:0 0 4px 4px;z-index:2}
+.black.active{background:#e2b64d}
+.small{font-size:13px;color:#aab4c2}
+</style>
+</head>
+<body>
+<header>
+<h1>🎹 Piano Academy</h1>
+<p>Apprends le piano note par note</p>
+</header>
+<main>
+<div class="panel">
+<h2>Mon exercice</h2>
+<p>Joue la note affichée sur ton piano.</p>
+<div id="target">Do</div>
+<p id="status">Prêt à commencer</p>
+<button onclick="nextNote()">Note suivante</button>
+<button onclick="startMic()" id="mic">Activer le microphone</button>
+<p class="small">Place ton téléphone près du piano et joue une note à la fois.</p>
+</div>
+<div class="panel">
+<h2>Mon clavier virtuel</h2>
+<p class="small">Fais défiler horizontalement pour parcourir les 88 touches.</p>
+<div class="keyboard" id="keyboard">
+<div class="keys" id="keys"></div>
+</div>
+</div>
+<div class="panel">
+<h2>Progression</h2>
+<p>Notes réussies : <strong id="score">0</strong></p>
+<p class="small">Première version expérimentale : la reconnaissance au microphone est encore à améliorer.</p>
+</div>
+</main>
+<script>
+const names=["Do","Do♯","Ré","Ré♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"];
+const white=[0,2,4,5,7,9,11];
+const keys=document.getElementById("keys");
+const positions={};
+let whiteCount=0,score=0,target=60;
+for(let midi=21;midi<=108;midi++){
+ let n=midi%12,oct=Math.floor(midi/12)-1;
+ if(white.includes(n)){
+  let el=document.createElement("div");
+  el.className="white";el.dataset.midi=midi;
+  el.title=names[n]+" "+oct;
+  keys.appendChild(el);
+  positions[midi]=whiteCount*30;
+  whiteCount++;
+ }else{
+  let el=document.createElement("div");
+  el.className="black";el.dataset.midi=midi;
+  el.title=names[n]+" "+oct;
+  el.style.left=(whiteCount*30-10)+"px";
+  keys.appendChild(el);
+ }
+}
+keys.style.width=(whiteCount*30)+"px";
+function showTarget(){
+ document.getElementById("target").textContent=names[target%12]+" "+(Math.floor(target/12)-1);
+ document.querySelectorAll(".white,.black").forEach(k=>k.classList.remove("active"));
+ let el=keys.querySelector('[data-midi="'+target+'"]');
+ if(el)el.classList.add("active");
+}
+function nextNote(){
+ target=48+Math.floor(Math.random()*25);
+ showTarget();
+ document.getElementById("status").textContent="À toi de jouer !";
+}
+function frequencyToMidi(f){
+ return Math.round(69+12*Math.log2(f/440));
+}
+async function startMic(){
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const ctx=new AudioContext();
+  const source=ctx.createMediaStreamSource(stream);
+  const analyser=ctx.createAnalyser();
+  analyser.fftSize=4096;
+  source.connect(analyser);
+  const data=new Float32Array(analyser.fftSize);
+  document.getElementById("mic").textContent="Microphone activé";
+  document.getElementById("status").textContent="Écoute en cours : joue une note seule.";
+  function listen(){
+   analyser.getFloatTimeDomainData(data);
+   let best=0,bestCorr=0;
+   for(let lag=40;lag<1000;lag++){
+    let corr=0;
+    for(let i=0;i<data.length-lag;i+=4)corr+=data[i]*data[i+lag];
+    if(corr>bestCorr){bestCorr=corr;best=lag;}
+   }
+   if(best>0&&bestCorr>1){
+    let f=ctx.sampleRate/best;
+    if(f>50&&f<1200){
+     let midi=frequencyToMidi(f);
+     let label=names[midi%12]+" "+(Math.floor(midi/12)-1);
+     if(midi===target){
+      document.getElementById("status").textContent="Bravo ! Bonne note : "+label;
+      score++;document.getElementById("score").textContent=score;
+     }else{
+      document.getElementById("status").textContent="J'entends : "+label+". Cherche "+names[target%12]+".";
+     }
+    }
+   }
+   requestAnimationFrame(listen);
+  }
+  listen();
+ }catch(e){
+  document.getElementById("status").textContent="Microphone inaccessible. Vérifie les autorisations du navigateur.";
+ }
+}
+showTarget();
+</script>
+</body>
+</html>
